@@ -1,0 +1,75 @@
+497 questions, 11 databases (1 left out: their official query does not finish)
+In brackets: 95% range if other databases had been drawn
+
+ACCURACY
+  one answer                   54.3%  (45.8% to 62.0%)
+  + repair after an error      57.3%  (49.2% to 64.7%)
+  + vote                       60.0%  (52.2% to 66.5%)
+    same number of copies too  53.9%  (46.0% to 61.0%)
+    every digit equal          59.8%  (51.8% to 66.5%)
+    old labels                 56.3%  (48.5% to 65.0%)
+    old labels, every digit    56.1%  (48.0% to 64.9%)
+  repair and vote together add 5.6 points (3.3 to 8.0)
+  judged differently by the old labels: 17.3% of all questions, 11.3% of the 266 whose wording did not change
+
+DOES IT KNOW WHEN IT IS WRONG?   (0.5 = no idea, 1.0 = always)
+  learned confidence       AUROC 0.792 (0.747 to 0.842)   average error 21.0%
+  agreement                AUROC 0.742 (0.700 to 0.780)   average error 25.2%
+  self_check               AUROC 0.772 (0.727 to 0.807)   average error 20.9%
+  average_logprob          AUROC 0.644 (0.590 to 0.684)   average error 32.4%
+  lowest_logprob           AUROC 0.637 (0.569 to 0.694)   average error 31.9%
+  sql_length               AUROC 0.681 (0.616 to 0.742)   average error 28.1%
+  learned, with 'no rows'  AUROC 0.817 (0.774 to 0.857)   average error 19.7%
+  (the last line is too good: in this benchmark an empty answer is never right, so 'no rows' gives it away)
+  learned minus best single signal (self_check): +0.019 (-0.028 to +0.071)
+  average gap between promised and real accuracy: 3.5 points
+  weights: {'self_check': 0.58, 'different_answers': -0.51, 'agreement': 0.41, 'sql_length': -0.33, 'broken_share': 0.23, 'repaired': -0.17, 'lowest_logprob': 0.09, 'average_logprob': 0.02}
+
+IF IT ANSWERS ONLY THE QUESTIONS IT IS MOST SURE ABOUT
+  answers 100.0%: wrong 40.0%  (33.5% to 47.8%)
+  answers  80.0%: wrong 30.4%  (23.4% to 37.7%)
+  answers  60.0%: wrong 21.5%  (16.6% to 29.0%)
+  answers  40.0%: wrong 17.6%  (9.8% to 24.4%)
+  answers  20.0%: wrong 13.1%  (7.4% to 20.5%)
+
+WITH A THRESHOLD CHOSEN ON OTHER DATABASES
+  allow 30.0% wrong: answers 79.3%; of those wrong 30.2%  (25.3% to 36.0%); worst database california_schools 61.9%
+      keeps 92.3% of its right answers, refuses 40.2% of its wrong ones
+      a needed column is missing (130 questions): refuses 62.3%  (53.8% to 70.1%); 61.4% when the question does not name the column
+      same 130 questions with the column there: refuses 26.2%  (16.7% to 36.7%)
+  allow 20.0% wrong: answers 52.1%; of those wrong 20.5%  (15.2% to 25.7%); worst database california_schools 40.0%
+      keeps 69.1% of its right answers, refuses 73.4% of its wrong ones
+      a needed column is missing (130 questions): refuses 86.9%  (83.1% to 90.8%); 87.1% when the question does not name the column
+      same 130 questions with the column there: refuses 53.8%  (41.3% to 68.0%)
+  allow 10.0% wrong: answers 6.8%; of those wrong 5.9%  (0.0% to 12.8%); worst database codebase_community 10.0%
+      keeps 10.7% of its right answers, refuses 99.0% of its wrong ones
+      a needed column is missing (130 questions): refuses 100.0%  (100.0% to 100.0%); 100.0% when the question does not name the column
+      same 130 questions with the column there: refuses 94.6%  (89.7% to 98.7%)
+  (no query ran at all for 24.6% of the questions with a missing column)
+
+HOW MANY SAMPLES ARE NEEDED?   (repair not included)
+  0 samples: accuracy 54.3%  (45.8% to 62.0%), AUROC of agreement 0.674
+  1 samples: accuracy 56.2%  (48.4% to 63.4%), AUROC of agreement 0.724
+  2 samples: accuracy 57.3%  (49.7% to 64.2%), AUROC of agreement 0.735
+  4 samples: accuracy 58.4%  (50.7% to 65.1%), AUROC of agreement 0.747
+  6 samples: accuracy 59.0%  (51.4% to 65.7%), AUROC of agreement 0.749
+  8 samples: accuracy 59.8%  (52.2% to 66.2%), AUROC of agreement 0.745
+  8 samples instead of 2 add 2.4 points (1.7 to 3.0)
+
+BY DIFFICULTY AND DATABASE
+  challenging                 101 questions, 42.6% right
+  moderate                    248 questions, 58.1% right
+  simple                      148 questions, 75.0% right
+  california_schools           30 questions, 26.7% right
+  card_games                   52 questions, 59.6% right
+  codebase_community           48 questions, 62.5% right
+  debit_card_specializing      30 questions, 50.0% right
+  european_football_2          51 questions, 70.6% right
+  financial                    30 questions, 56.7% right
+  formula_1                    66 questions, 54.5% right
+  student_club                 48 questions, 77.1% right
+  superhero                    52 questions, 78.8% right
+  thrombosis_prediction        50 questions, 50.0% right
+  toxicology                   40 questions, 55.0% right
+
+Typical time for one question: 12 s

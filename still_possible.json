@@ -1,0 +1,106 @@
+{
+ "77": {
+  "db": "california_schools",
+  "missing": [
+   "schools",
+   "County"
+  ],
+  "sql": "SELECT T2.School, T1.\"FRPM Count (Ages 5-17)\"*100/T1.\"Enrollment (Ages 5-17)\" FROM frpm T1 JOIN schools T2 ON T1.CDSCode=T2.CDSCode WHERE T1.\"County Name\"='Los Angeles' AND T2.GSserved='K-9'"
+ },
+ "62": {
+  "db": "california_schools",
+  "missing": [
+   "schools",
+   "School"
+  ],
+  "sql": "SELECT COUNT(*) FROM frpm T1 JOIN schools T2 ON T1.CDSCode=T2.CDSCode WHERE T2.County='Los Angeles' AND T2.Charter=0 AND CAST(T1.\"Free Meal Count (K-12)\" AS REAL)*100/T1.\"Enrollment (K-12)\"<0.18"
+ },
+ "45": {
+  "db": "california_schools",
+  "missing": [
+   "schools",
+   "AdmLName1"
+  ],
+  "sql": "SELECT T2.School,T1.AvgScrWrite FROM satscores T1 JOIN schools T2 ON T1.cds=T2.CDSCode WHERE T2.AdmFName1='Ricci'"
+ },
+ "592": {
+  "db": "codebase_community",
+  "missing": [
+   "badges",
+   "Name"
+  ],
+  "sql": "SELECT COUNT(*) FROM (SELECT UserId FROM badges GROUP BY UserId HAVING COUNT(*)>5)"
+ },
+ "1509": {
+  "db": "debit_card_specializing",
+  "missing": [
+   "transactions_1k",
+   "TransactionID"
+  ],
+  "sql": "SELECT COUNT(*) FROM transactions_1k t JOIN gasstations g USING(GasStationID) WHERE g.Country='CZE' AND t.Date>'2012-01-01'"
+ },
+ "1378": {
+  "db": "student_club",
+  "missing": [
+   "budget",
+   "spent"
+  ],
+  "sql": "SELECT MAX(s) FROM (SELECT SUM(amount-remaining) s FROM budget GROUP BY link_to_event)"
+ },
+ "1380": {
+  "db": "student_club",
+  "missing": [
+   "budget",
+   "spent"
+  ],
+  "sql": "SELECT SUM(amount-remaining) FROM budget WHERE category='Food'"
+ },
+ "896": {
+  "db": "formula_1",
+  "missing": [
+   "drivers",
+   "surname"
+  ],
+  "sql": "SELECT 100.0*SUM(position<>1)/COUNT(*) FROM results JOIN races USING(raceId) JOIN drivers USING(driverId) WHERE driverRef='hamilton' AND year>=2010"
+ },
+ "895": {
+  "db": "formula_1",
+  "missing": [
+   "drivers",
+   "forename"
+  ],
+  "sql": "SELECT AVG(l.milliseconds) FROM races r JOIN lapTimes l ON l.raceId=r.raceId JOIN drivers d ON d.driverId=l.driverId  WHERE d.surname='Hamilton' AND r.year=2009 AND r.name='Malaysian Grand Prix'"
+ },
+ "904": {
+  "db": "formula_1",
+  "missing": [
+   "drivers",
+   "surname"
+  ],
+  "sql": "SELECT r.name,r.year FROM races r JOIN lapTimes l ON l.raceId=r.raceId JOIN drivers d ON d.driverId=l.driverId  WHERE d.driverRef='michael_schumacher' ORDER BY l.milliseconds LIMIT 1"
+ },
+ "906": {
+  "db": "formula_1",
+  "missing": [
+   "drivers",
+   "forename"
+  ],
+  "sql": "SELECT r.name,x.points FROM drivers d JOIN results x USING(driverId) JOIN races r USING(raceId) WHERE d.driverRef='hamilton' ORDER BY r.date LIMIT 1"
+ },
+ "1399": {
+  "db": "student_club",
+  "missing": [
+   "member",
+   "last_name"
+  ],
+  "sql": "SELECT CASE WHEN COUNT(*)>0 THEN 'YES' ELSE 'NO' END FROM member m JOIN attendance a ON m.member_id=a.link_to_member JOIN event e ON e.event_id=a.link_to_event WHERE m.first_name='Maya' AND e.event_name='Women''s Soccer'"
+ },
+ "1350": {
+  "db": "student_club",
+  "missing": [
+   "expense",
+   "expense_date"
+  ],
+  "sql": "SELECT b.event_status FROM budget b JOIN expense x ON b.budget_id=x.link_to_budget WHERE x.expense_description='Post Cards, Posters'"
+ }
+}
