@@ -3,6 +3,7 @@
     python tests/mutants.py        (one or two minutes; works on copies)
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+WORKERS = int(os.environ.get("WORKERS", 4))
 HERE = Path(__file__).resolve().parent.parent
 BREAKS = [
     ("t2s/db.py", "if action not in ALLOWED or", "if False or"),
@@ -64,9 +66,47 @@ BREAKS = [
     ("run.py", "if whole != text:", "if False:"),
     ("run.py", "correct_copies=equal(rows, gold, same_copies)", "correct_copies=equal(rows, gold)"),
     ("run.py", "if column.lower() not in part.lower()", ""),
-    ("ask.py", "if confidence >= threshold", "if confidence > 0"),
-    ("ask.py", "key=len, reverse=True", "key=len"),
-    ("ask.py", "except sqlite3.DatabaseError", "except ZeroDivisionError"),
+    ("ask.py", "except (sqlite3.DatabaseError, ValueError)", "except ZeroDivisionError"),
+    ("t2s/agent.py", "[:self.checks]", "[:1]"),
+    ("t2s/agent.py", 'votes=count / total, check=look_again(s, r)', 'votes=count / total, check=0.5'),
+    ("t2s/agent.py", "(same(winner[1]) != kv[0], -kv[1])", "(-kv[1], same(winner[1]) == kv[0])"),
+    ("t2s/llm.py", 'return answer.count("```") >= 2', 'return answer.count("```") >= 1'),
+    ("t2s/llm.py", "return high if high < len(tokens) else 0", "return low"),
+    ("t2s/arctic.py", 'text.rpartition("<answer>")[2] if', 'text if'),
+    ("t2s/arctic.py", "extract_sql(blocks[-1])", "extract_sql(blocks[0])"),
+    ("t2s/arctic.py", "if hidden and (table, column) == tuple(hidden):", "if False:"),
+    ("t2s/arctic.py", ".get(place + 1)", ".get(1)"),
+    ("t2s/values.py", "(hidden and (table, column) == tuple(hidden)) or", ""),
+    ("t2s/pick.py", "for q, x in zip(questions, groups) if x != g]", "for q, x in zip(questions, groups)]"),
+    ("t2s/pick.py", "best = int(np.argmax(chances))", "best = 0"),
+    ("t2s/pick.py", 'float("votes_a" in o and "votes_b" in o)', "1.0"),
+    ("t2s/pick.py", '("average_logprob", -1.0)', '("average_logprob", 0.0)'),
+    ("t2s/clarify.py", 'a.lower() == b.lower() or', "False or"),
+    ("t2s/clarify.py", '"select " in q.lower()', "False"),
+    ("t2s/clarify.py", "asked[choice]", 'asked["a"]'),
+    ("t2s/clarify.py", "len(small) != len(big) or", ""),
+    ("t2s/clarify.py", "0 < len(small[0]) < len(big[0])", "0 < len(small[0]) <= len(big[0])"),
+    ("t2s/clarify.py", "all(column in there", "any(column in there"),
+    ("t2s/clarify.py", 'or is_part_of(second["rows"], first["rows"])', ""),
+    ("t2s/service.py", "only_the_columns_differ(*two) or", ""),
+    ("t2s/service.py", "if not self.together:", "if False:"),
+    ("t2s/service.py", "key=lambda n: n not in self.models.loaded", "key=lambda n: 0"),
+    ("t2s/service.py", "> MOST_TOKENS:", "> 10**9:"),
+    ("t2s/service.py", 'best[0][2] >= self.saved["thresholds"][allow]', "best[0][2] >= 0"),
+    ("t2s/service.py", "if not out[\"sure\"] and len(best) > 1", "if len(best) > 1"),
+    ("t2s/service.py", "len(rows) - SHOWN", "0"),
+    ("t2s/service.py", "(\\n{sql}\\n)", "({sql})"),
+    ("t2s/service.py", "error = a.error or error", "pass"),
+    ("t2s/service.py", 'key=lambda x: (-x[0], x[1])', 'key=lambda x: (x[0], x[1])'),
+    ("ask.py", 'if a["ask_back"]:', "if False:"),
+    ("web.py", 'self.headers.get("Content-Type") != "application/json" or', "False or"),
+    ("web.py", 'not in ("127.0.0.1", "localhost")', 'in ()'),
+    ("web.py", "0 < size <= MOST_BYTES", "0 < size"),
+    ("web.py", 'allow not in ("0.3", "0.2", "0.1")', "False"),
+    ("evaluate_v2.py", "pick_unseen(train, dbs[other], names)", "pick_unseen(questions, dbs, names)"),
+    ("evaluate_v2.py", "Picker(names).fit(train), limits", "Picker(names).fit(questions), limits"),
+    ("evaluate_v2.py", "sure[dbs == db] >= limits[t]", "sure[dbs == db] >= 0.5"),
+    ("evaluate_v2.py", "[1] < limits[allowed]", "[1] >= limits[allowed]"),
 ]
 CONTROLS = [("t2s/db.py", "MOST_BYTES = 50_000_000", "MOST_BYTES = 50_000_001"), ("run.py", "hexdigest()[:12]", "hexdigest()[:13]")]
 
@@ -85,9 +125,9 @@ def survives(change):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:  # only the breakages that contain this text
-        BREAKS = [b for b in BREAKS if sys.argv[1] in b[1]]
-    with ThreadPoolExecutor(4) as pool:
+    if len(sys.argv) > 1:  # only the breakages that contain one of these texts
+        BREAKS = [b for b in BREAKS if any(x in b[1] for x in sys.argv[1:])]
+    with ThreadPoolExecutor(WORKERS) as pool:
         result = list(pool.map(survives, BREAKS + CONTROLS))
     missed = [b for b, s in zip(BREAKS, result) if s]
     controls = result[len(BREAKS):]

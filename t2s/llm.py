@@ -52,7 +52,24 @@ class LLM:
             self._prefix = (prefix, cache)
         return self._prefix[1]
 
-    def write(self, prefix, rest, samples=0, temperature=0.8, max_tokens=320):
+    def _complete(self, tokens, marker):
+        """Has the model closed the query of its final answer?"""
+        if "`" not in self.tokenizer.decode(tokens[-1:]):
+            return False
+        answer = self.tokenizer.decode(tokens).partition(marker)[2]
+        return answer.count("```") >= 2
+
+    def _after(self, tokens, marker):
+        """Where the answer begins, if the model thinks first. Its thoughts do not count for the probabilities."""
+        if not marker or marker not in self.tokenizer.decode(tokens):
+            return 0
+        low, high = 0, len(tokens)
+        while high - low > 1:
+            middle = (low + high) // 2
+            low, high = (low, middle) if marker in self.tokenizer.decode(tokens[:middle]) else (middle, high)
+        return high if high < len(tokens) else 0
+
+    def write(self, prefix, rest, samples=0, temperature=0.8, max_tokens=320, marker=None):
         """Return [(text, average log-probability, lowest log-probability)].
 
         The first answer is the model's single best guess. The others are
@@ -74,9 +91,12 @@ class LLM:
                     if r.finish_reason != "stop":
                         text[r.uid].append(r.token)
                         logs[r.uid].append(r.logprobs[r.token].item())
+                    if marker and r.finish_reason is None and self._complete(text[r.uid], marker):
+                        batch.remove([r.uid])  # the query is there; the model would only repeat it
         finally:
             batch.close()
             trim_prompt_cache(cache, len(tokens) - 1)
+        logs = {i: logs[i][self._after(text[i], marker):] for i in ids}
         return [(self.tokenizer.decode(text[i]), sum(logs[i]) / max(1, len(logs[i])), min(logs[i], default=0.0)) for i in ids]
 
     def chance_of_yes(self, prefix, rest):

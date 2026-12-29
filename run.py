@@ -9,13 +9,14 @@ import argparse
 import hashlib
 import json
 import random
+import re
 import time
 from pathlib import Path
 
 import sqlglot
 from sqlglot import exp
 
-from t2s.agent import Agent, same, same_copies
+from t2s.agent import Agent, Direct, same, same_copies
 from t2s.db import QueryError, connect, describe, quote, run
 
 DBS = Path("data/bird_dev/dev_20240627/dev_databases")
@@ -30,6 +31,23 @@ def questions():
         q["difficulty"] = first[str(q["question_id"])]["difficulty"]
         q["text_changed"] = any((q[k] or "") != (first[str(q["question_id"])][k] or "") for k in ("question", "evidence"))
     return sorted(fixed, key=lambda q: (q["db_id"], int(q["question_id"])))
+
+
+def practice(count=215, seed=1):
+    """Questions that the final test does not contain, with the same mix of difficulty. Their answer key is the original one."""
+    test = questions()
+    every = json.loads((DBS.parent / "dev.json").read_text())
+    ids = {str(q["question_id"]) for q in test}
+    words = lambda text: set(re.findall(r"\w+", text.lower()))
+    seen = [(q["db_id"], words(q["question"])) for q in test] + [(q["db_id"], words(q["question"])) for q in every if str(q["question_id"]) in ids]
+    copy = lambda q: any(db == q["db_id"] and len(words(q["question"]) & w) > 0.8 * len(words(q["question"]) | w) for db, w in seen)
+    rest = [q for q in every if str(q["question_id"]) not in ids and not copy(q)]
+    out = []
+    for level, share in (("simple", 0.3), ("moderate", 0.5), ("challenging", 0.2)):
+        out += random.Random(seed).sample([q for q in rest if q["difficulty"] == level], round(share * count))
+    for q in out:
+        q.update(question_id=str(q["question_id"]), first_SQL=q["SQL"], text_changed=False)
+    return sorted(out, key=lambda q: (q["db_id"], int(q["question_id"])))
 
 
 def fingerprint(rows):
@@ -98,22 +116,30 @@ def judge(rows, q, path):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", required=True)
+    p.add_argument("--set", choices=["test", "practice"], default="test")
+    p.add_argument("--model", choices=["coder", "arctic"], default="coder")
+    p.add_argument("--values", action="store_true", help="show stored values that match words of the question")
+    p.add_argument("--checks", type=int, default=1, help="how many of its different answers the agent looks at again")
     p.add_argument("--samples", type=int, default=8)
     p.add_argument("--limit", type=int)
     p.add_argument("--hide", action="store_true", help="remove a column that the question needs")
     p.add_argument("--control", action="store_true", help="shorten the hint as --hide does, but keep the column")
     p.add_argument("--minutes", type=float, default=1e9, help="stop politely after this long")
     a = p.parse_args()
-    from t2s.llm import LLM
+    from t2s.llm import LLM, MODEL
+    from t2s.values import Values, note
 
-    todo = questions()
+    todo = questions() if a.set == "test" else practice()
     if a.limit:
         random.Random(0).shuffle(todo)
         todo = sorted(todo[:a.limit], key=lambda q: q["db_id"])
     out = Path(a.out)
     done = finished(out)
     todo = [q for q in todo if q["question_id"] not in done]
-    agent, began = Agent(LLM(), samples=a.samples), time.time()
+    name, style, tables = MODEL, Direct, describe
+    if a.model == "arctic":
+        from t2s.arctic import MODEL as name, Thinking as style, tables
+    agent, began, stored = Agent(LLM(name), samples=a.samples, style=style, checks=a.checks), time.time(), (None, None)
     with out.open("a") as f:
         for i, q in enumerate(todo):
             if time.time() - began > a.minutes * 60:
@@ -134,10 +160,14 @@ def main():
                     if hint == full:
                         continue  # the normal run already asked exactly this
                     hidden = None
-            schema = describe(path, FIXED / "schemas" / q["db_id"] / "database_description", hidden)
+            schema = tables(path, FIXED / "schemas" / q["db_id"] / "database_description", hidden)
             t = time.time()
-            agent.hidden = hidden
-            answer = agent.answer(path, schema, q["question"], hint)
+            agent.hidden, extra_text = hidden, ""
+            if a.values:
+                if stored[0] != (path, hidden):
+                    stored = (path, hidden), Values(path, hidden)
+                extra_text = note(stored[1].matches(f"{q['question']} {hint}"))
+            answer = agent.answer(path, schema, q["question"], hint, extra_text)
             seconds = time.time() - t
             gold, verdict = judge(answer.rows, q, path)
             row = dict(id=q["question_id"], db=q["db_id"], difficulty=q["difficulty"], sql=answer.sql,
@@ -147,7 +177,9 @@ def main():
                        tries=[dict(sql=sql, error=error[:200], average=round(average, 4), lowest=round(lowest, 4),
                                    rows=None if rows is None else fingerprint(same(rows)),
                                    correct=equal(rows, gold))
-                              for sql, rows, error, average, lowest in answer.tries])
+                              for sql, rows, error, average, lowest in answer.tries],
+                       groups=[g | dict(rows=fingerprint(same(g["rows"])), correct=equal(g["rows"], gold)) for g in answer.groups],
+                       values=extra_text)
             f.write(json.dumps(row) + "\n")
             f.flush()
             if i % 10 == 0:

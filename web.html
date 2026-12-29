@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask your data</title>
+<style>
+:root { --ink:#1d2433; --soft:#5b6474; --page:#f6f7f9; --card:#fff; --line:#dde1e8; --go:#1f5fd0; --yes:#17703f; --yes-back:#e7f5ec; --no:#8a5a00; --no-back:#fdf3dd }
+@media (prefers-color-scheme: dark) { :root { --ink:#e8ebf1; --soft:#a2abbb; --page:#14171d; --card:#1c2028; --line:#323845; --go:#7faaff; --yes:#7fd6a3; --yes-back:#173524; --no:#f0c469; --no-back:#3a2d10 } }
+* { box-sizing:border-box } body { margin:0; background:var(--page); color:var(--ink); font:16px/1.5 system-ui, sans-serif }
+main { max-width:860px; margin:0 auto; padding:40px 20px 80px } h1 { font-size:26px; margin:0 } .soft { color:var(--soft) } p { margin:6px 0 }
+form { margin:24px 0; display:grid; gap:10px } textarea, input, select, button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; width:100% }
+textarea:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline:3px solid var(--go); outline-offset:2px }
+.row { display:grid; grid-template-columns:1fr auto; gap:10px } button { cursor:pointer; width:auto } button.go { background:var(--go); border-color:var(--go); color:var(--page); font-weight:600 } button:disabled { opacity:.55; cursor:wait }
+label { font-size:14px; color:var(--soft) } .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin:14px 0 }
+.tag { display:inline-block; border-radius:99px; padding:3px 12px; font-size:14px; font-weight:600 } .yes { background:var(--yes-back); color:var(--yes) } .no { background:var(--no-back); color:var(--no) }
+.wide { overflow-x:auto } table { border-collapse:collapse; margin:12px 0; font-variant-numeric:tabular-nums } th, td { text-align:left; padding:6px 14px 6px 0; border-bottom:1px solid var(--line); vertical-align:top } th { font-size:14px; color:var(--soft); font-weight:600 }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; background:var(--page); border-radius:8px; padding:12px; font-size:14px; margin:8px 0 0 } summary { cursor:pointer; color:var(--soft); font-size:14px }
+.choices { display:grid; gap:8px; margin-top:12px } .choices button { text-align:left; width:100% } .big { font-size:30px; font-weight:650; margin:10px 0 }
+@media (max-width:560px) { .row { grid-template-columns:1fr } button.go { width:100% } }
+</style>
+<main>
+  <h1>Ask your data</h1>
+  <p class="soft" id="about">Loading the database…</p>
+  <form id="form">
+    <label for="question">Your question</label>
+    <textarea id="question" rows="2" required maxlength="1000" placeholder="How many customers live in Pune?"></textarea>
+    <label for="hint">What should it know? (optional)</label>
+    <input id="hint" maxlength="2000" placeholder="Only paid orders count as sales">
+    <div class="row">
+      <div><label for="allow">How careful?</label>
+      <select id="allow"><option value="0.3">Relaxed: up to 30% of answers may be wrong</option><option value="0.2" selected>Normal: up to 20% may be wrong</option><option value="0.1">Careful: up to 10% may be wrong</option></select></div>
+      <button class="go" id="go" style="align-self:end">Ask</button>
+    </div>
+  </form>
+  <div id="out" aria-live="polite"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id), make = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e };
+let clock;
+fetch("/about").then(r => r.json()).then(a => $("about").textContent = `${a.database} · tables: ${a.tables.join(", ")}`).catch(() => $("about").textContent = "The agent is not running.");
+function result(r) {
+  const box = make("div");
+  if (r.rows.length === 1 && r.rows[0].length === 1) box.append(make("p", r.rows[0][0] ?? "(empty)", "big"));
+  else if (!r.rows.length) box.append(make("p", "Nothing found."));
+  else {
+    const wide = make("div", undefined, "wide"), t = make("table"), head = make("tr");
+    r.columns.forEach(c => { const h = make("th", c); h.scope = "col"; head.append(h) }); if (r.columns.length) t.append(head);
+    r.rows.forEach(row => { const tr = make("tr"); row.forEach(v => tr.append(make("td", v ?? "–"))); t.append(tr) });
+    wide.append(t); box.append(wide); if (r.more) box.append(make("p", `… and ${r.more} more rows`, "soft"));
+  }
+  const d = make("details"); d.append(make("summary", "Show the query"), make("pre", r.sql)); box.append(d); return box;
+}
+function show(a) {
+  const out = $("out"); out.replaceChildren();
+  if (a.error) { const c = make("section", undefined, "card"); c.append(make("p", a.error)); return out.append(c) }
+  const best = a.readings[0], card = make("section", undefined, "card");
+  card.append(make("span", a.sure ? `Answer · ${Math.round(best.chance * 100)}% sure` : `I am not sure · ${Math.round(best.chance * 100)}%`, "tag " + (a.sure ? "yes" : "no")));
+  if (a.sure) { card.append(result(best)); return out.append(card) }
+  if (a.ask_back) {
+    card.append(make("p", a.ask_back.question)); const c = make("div", undefined, "choices");
+    ["a", "b"].forEach(k => { const b = make("button", `${k.toUpperCase()}: ${a.ask_back[k]}`); b.type = "button"; b.onclick = () => { const h = $("hint").value.trim().replace(/;$/, ""); $("hint").value = (h ? h + "; " : "") + a.ask_back.question + " Answer: " + a.ask_back[k]; $("form").requestSubmit() }; c.append(b) });
+    card.append(c, make("p", "Not clear? Readings A and B below show what each one really found.", "soft"));
+  }
+  out.append(card);
+  a.readings.forEach((r, i) => { const s = make("section", undefined, "card"); s.append(make("p", `Reading ${"ABC"[i]} · ${Math.round(r.chance * 100)}%. Please check before you use it.`, "soft"), result(r)); out.append(s) });
+}
+$("form").onsubmit = async e => {
+  e.preventDefault(); $("go").disabled = true; const start = Date.now(), wait = make("p", "", "soft"); $("out").replaceChildren(wait);
+  const tick = () => wait.textContent = `Thinking… ${Math.round((Date.now() - start) / 1000)} s (usually less than a minute)`; tick(); clock = setInterval(tick, 1000);
+  try {
+    const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: $("question").value, hint: $("hint").value, allow: $("allow").value }) });
+    const a = await r.json(); if (!r.ok) throw new Error(a.error); clearInterval(clock); show(a);
+  } catch (err) { clearInterval(clock); $("out").replaceChildren(make("p", "That did not work: " + err.message)) }
+  $("go").disabled = false;
+};
+</script>
+</html>

@@ -271,16 +271,6 @@ def test_confidence_stays_finite_on_perfectly_separated_answers():
     assert "no_rows" not in model.names  # see confidence.py
 
 
-def test_reply_answers_or_shows_what_it_was_torn_between(db):
-    a = Agent(FakeLLM([SUM, SAME, "SELECT 70", "broken"])).answer(db, "", "?")
-    sure, text = ask.reply(a, 0.9, 0.5)
-    assert sure and "150" in text and "90%" in text
-    sure, text = ask.reply(a, 0.4, 0.5)
-    assert not sure and "not sure" in text and text.index("(150,)") < text.index("(70,)") and "broken" not in text
-    a = Agent(FakeLLM(["nope"], ["nope"], ["nope"])).answer(db, "", "?")
-    assert ask.reply(a, 0.0, 0.0)[0] is False
-
-
 def made_up_rows(count=400):
     """Four databases; "agreement" is the true chance of being right."""
     rng = np.random.default_rng(1)
@@ -399,7 +389,7 @@ def test_restart_after_a_crash_in_the_middle_of_a_line(tmp_path):
 def test_command_line_refuses_files_it_cannot_use(tmp_path, monkeypatch):
     (tmp_path / "text.sqlite").write_text("this is not a database, just a long enough line of text" * 20)
     (tmp_path / "empty.sqlite").write_bytes(b"")
-    monkeypatch.setattr(ask, "SAVED", tmp_path / "confidence.json")
+    monkeypatch.setattr(ask, "SAVED", tmp_path / "picker.json")
     ask.SAVED.write_text("{}")
     for name, message in (("text.sqlite", "cannot read"), ("empty.sqlite", "no tables"), ("gone.sqlite", "no such file")):
         monkeypatch.setattr(sys, "argv", ["ask.py", str(tmp_path / name), "?"])
